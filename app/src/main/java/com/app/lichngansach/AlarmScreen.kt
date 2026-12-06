@@ -1,18 +1,27 @@
 package com.app.lichngansach
 
 import android.app.TimePickerDialog
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material3.*
@@ -25,9 +34,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.LocalTime
+import java.util.UUID
 
 private val DayLabels = listOf(
     1 to "T2",
@@ -46,6 +61,32 @@ private fun formatRepeatSummary(days: List<Int>): String = when {
     days.sorted() == listOf(6, 7) -> "Cuối tuần"
     else -> days.sorted().mapNotNull { d -> DayLabels.find { it.first == d }?.second }.joinToString(", ")
 }
+
+private fun resolveAudioDisplayName(context: Context, uri: Uri): String {
+    runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) {
+                    val name = cursor.getString(idx)
+                    if (!name.isNullOrBlank()) return name
+                }
+            }
+        }
+    }
+    return uri.lastPathSegment?.substringAfterLast('/') ?: "Nhạc tùy chỉnh"
+}
+
+private fun copyAudioToInternal(context: Context, uri: Uri): String? = runCatching {
+    val dir = File(context.filesDir, "ringtones").apply { mkdirs() }
+    val destFile = File(dir, "alarm_${System.currentTimeMillis()}.audio")
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        destFile.outputStream().use { output ->
+            input.copyTo(output)
+        }
+    }
+    if (destFile.exists() && destFile.length() > 0L) destFile.absolutePath else null
+}.getOrNull()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,7 +130,6 @@ fun AlarmScreen(
                     )
                 }
 
-                // Nút tắt nhanh nếu chuông đang kêu
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = Color(0xFFECEBFA),
@@ -179,8 +219,19 @@ fun AlarmScreen(
                                     Text(
                                         text = "${alarm.label} • ${formatRepeatSummary(alarm.repeatDays)}",
                                         fontSize = 13.sp,
-                                        color = TextSecondary
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
+                                    if (alarm.ringtonePath != null) {
+                                        Text(
+                                            text = "♪ ${alarm.ringtoneName}",
+                                            fontSize = 12.sp,
+                                            color = AccentPurple,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
 
                                 Switch(
@@ -210,7 +261,6 @@ fun AlarmScreen(
             }
         }
 
-        // Nút FAB +
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -250,12 +300,33 @@ private fun AlarmEditorBottomSheet(
     onSave: (AlarmItem) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val now = remember { LocalTime.now().plusMinutes(5) }
+
     var hour by remember { mutableIntStateOf(existing?.hour ?: now.hour) }
     var minute by remember { mutableIntStateOf(existing?.minute ?: now.minute) }
     var label by remember { mutableStateOf(existing?.label ?: "") }
     var selectedDays by remember { mutableStateOf(existing?.repeatDays?.toSet() ?: emptySet()) }
     var vibrate by remember { mutableStateOf(existing?.vibrate ?: true) }
+    var ringtonePath by remember { mutableStateOf(existing?.ringtonePath) }
+    var ringtoneName by remember { mutableStateOf(existing?.ringtoneName ?: "Mặc định") }
+
+    val audioPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val displayName = withContext(Dispatchers.IO) { resolveAudioDisplayName(context, uri) }
+                val savedPath = withContext(Dispatchers.IO) { copyAudioToInternal(context, uri) }
+                if (savedPath != null) {
+                    ringtonePath = savedPath
+                    ringtoneName = displayName
+                } else {
+                    Toast.makeText(context, "Không thể đọc tệp âm thanh này", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -265,6 +336,7 @@ private fun AlarmEditorBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp)
         ) {
@@ -276,7 +348,7 @@ private fun AlarmEditorBottomSheet(
             )
             Spacer(Modifier.height(14.dp))
 
-            // Khung chọn giờ lớn (bấm vào để mở đồng hồ chọn giờ)
+            // Khung chọn giờ
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -305,22 +377,61 @@ private fun AlarmEditorBottomSheet(
             }
 
             Spacer(Modifier.height(14.dp))
-            TextField(
-                value = label,
-                onValueChange = { label = it },
-                placeholder = { Text("Nhãn báo thức (vd: Thức dậy, Đi làm)", color = Color.LightGray) },
-                singleLine = true,
+
+            // Mục chọn Nhạc chuông từ tệp trên điện thoại
+            Surface(
                 shape = RoundedCornerShape(16.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = DarkInputBg,
-                    unfocusedContainerColor = DarkInputBg,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
+                color = SoftRowBg,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { audioPickerLauncher.launch(arrayOf("audio/*")) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Nhạc chuông",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        color = TextPrimary
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = ringtoneName,
+                        fontSize = 13.sp,
+                        color = if (ringtonePath != null) AccentPurple else TextSecondary,
+                        fontWeight = if (ringtonePath != null) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (ringtonePath != null) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Đặt lại mặc định",
+                            tint = TextSecondary,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    ringtonePath = null
+                                    ringtoneName = "Mặc định"
+                                }
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
 
             Spacer(Modifier.height(14.dp))
             Text("Lặp lại theo ngày", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
@@ -368,6 +479,24 @@ private fun AlarmEditorBottomSheet(
                 }
             }
 
+            Spacer(Modifier.height(14.dp))
+            TextField(
+                value = label,
+                onValueChange = { label = it },
+                placeholder = { Text("Nhãn báo thức (vd: Thức dậy, Đi làm)", color = Color.LightGray) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = DarkInputBg,
+                    unfocusedContainerColor = DarkInputBg,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+
             Spacer(Modifier.height(18.dp))
             Box(
                 contentAlignment = Alignment.Center,
@@ -378,13 +507,15 @@ private fun AlarmEditorBottomSheet(
                     .background(PrimaryGradient)
                     .clickable {
                         val item = AlarmItem(
-                            id = existing?.id ?: java.util.UUID.randomUUID().toString(),
+                            id = existing?.id ?: UUID.randomUUID().toString(),
                             hour = hour,
                             minute = minute,
                             label = label.trim().ifBlank { "Báo thức" },
                             enabled = true,
                             repeatDays = selectedDays.toList().sorted(),
-                            vibrate = vibrate
+                            vibrate = vibrate,
+                            ringtonePath = ringtonePath,
+                            ringtoneName = ringtoneName
                         )
                         onSave(item)
                     }
