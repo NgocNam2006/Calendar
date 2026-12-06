@@ -61,7 +61,11 @@ class MainActivity : ComponentActivity() {
                 DisposableEffect(Unit) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
-                            appState = storage.load()
+                            val loaded = storage.load()
+                            appState = loaded
+                            loaded.events.filter { it.reminderEnabled }.forEach {
+                                ReminderReceiver.schedule(context, it)
+                            }
                         }
                     }
                     this@MainActivity.lifecycle.addObserver(observer)
@@ -82,6 +86,7 @@ class MainActivity : ComponentActivity() {
                                 ReminderReceiver.schedule(context, event)
                             },
                             onDeleteEvent = { id ->
+                                ReminderReceiver.cancel(context, id)
                                 updateState(appState.copy(events = appState.events.filterNot { it.id == id }))
                             }
                         )
