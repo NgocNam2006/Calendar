@@ -43,7 +43,9 @@ data class AlarmItem(
     val label: String = "Báo thức",
     val enabled: Boolean = true,
     val repeatDays: List<Int> = emptyList(), // 1 = Thứ 2 ... 7 = Chủ Nhật
-    val vibrate: Boolean = true
+    val vibrate: Boolean = true,
+    val ringtonePath: String? = null,
+    val ringtoneName: String = "Mặc định"
 )
 
 @Serializable
