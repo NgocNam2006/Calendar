@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -53,39 +54,63 @@ fun CalendarScreen(
                 .statusBarsPadding()
                 .padding(horizontal = 18.dp)
         ) {
-            Spacer(Modifier.height(12.dp))
-            Text("Lịch", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            Text("Sự kiện & lịch âm của bạn", fontSize = 14.sp, color = TextSecondary)
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(6.dp))
+            Text("Lịch", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Text("Sự kiện & lịch âm của bạn", fontSize = 13.sp, color = TextSecondary)
+            Spacer(Modifier.height(10.dp))
 
-            // Thẻ Lịch tháng
+            // Thẻ Lịch tháng thu gọn tỷ lệ
             Card(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = CardWhite),
                 elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = { currentMonth = currentMonth.minusMonths(1) }) {
-                            Icon(Icons.Default.ChevronLeft, contentDescription = "Tháng trước", tint = TextPrimary)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable { currentMonth = currentMonth.minusMonths(1) }
+                        ) {
+                            Icon(
+                                Icons.Default.ChevronLeft,
+                                contentDescription = "Tháng trước",
+                                tint = TextPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                         Text(
                             text = "tháng ${currentMonth.monthValue} năm ${currentMonth.year}",
-                            fontSize = 17.sp,
+                            fontSize = 15.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary
                         )
-                        IconButton(onClick = { currentMonth = currentMonth.plusMonths(1) }) {
-                            Icon(Icons.Default.ChevronRight, contentDescription = "Tháng sau", tint = TextPrimary)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable { currentMonth = currentMonth.plusMonths(1) }
+                        ) {
+                            Icon(
+                                Icons.Default.ChevronRight,
+                                contentDescription = "Tháng sau",
+                                tint = TextPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
 
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     val weekdays = listOf("CN", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7")
                     Row(modifier = Modifier.fillMaxWidth()) {
                         weekdays.forEachIndexed { idx, label ->
@@ -93,23 +118,25 @@ fun CalendarScreen(
                                 text = label,
                                 modifier = Modifier.weight(1f),
                                 textAlign = TextAlign.Center,
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (idx == 0 || idx == 6) WeekendRed else TextSecondary
                             )
                         }
                     }
 
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(4.dp))
                     val firstOfMonth = currentMonth.atDay(1)
                     val startOffset = firstOfMonth.dayOfWeek.value % 7
                     val gridStart = firstOfMonth.minusDays(startOffset.toLong())
+                    val totalCells = startOffset + currentMonth.lengthOfMonth()
+                    val weekCount = (totalCells + 6) / 7
 
-                    for (week in 0 until 6) {
+                    for (week in 0 until weekCount) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 3.dp)
+                                .padding(vertical = 1.5.dp)
                         ) {
                             for (dow in 0 until 7) {
                                 val cellDate = gridStart.plusDays((week * 7 + dow).toLong())
@@ -123,18 +150,17 @@ fun CalendarScreen(
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .clickable {
                                             selectedDate = cellDate
                                             if (!inMonth) currentMonth = YearMonth.from(cellDate)
-                                        }
-                                        .padding(vertical = 2.dp),
+                                        },
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                            .size(32.dp)
+                                            .size(28.dp)
                                             .background(
                                                 color = if (isSelected) AccentPurple else Color.Transparent,
                                                 shape = CircleShape
@@ -142,8 +168,11 @@ fun CalendarScreen(
                                     ) {
                                         Text(
                                             text = "${cellDate.dayOfMonth}",
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            style = TextStyle(
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                lineHeight = 14.sp
+                                            ),
                                             color = when {
                                                 isSelected -> Color.White
                                                 !inMonth -> Color(0xFFB8BCCB)
@@ -154,18 +183,21 @@ fun CalendarScreen(
                                     }
                                     Text(
                                         text = lunar.shortLabel(),
-                                        fontSize = 10.sp,
+                                        style = TextStyle(
+                                            fontSize = 9.5.sp,
+                                            lineHeight = 11.sp
+                                        ),
                                         color = if (!inMonth) Color(0xFFC5C9D6) else TextSecondary
                                     )
                                     if (cellEvents.isNotEmpty()) {
                                         Box(
                                             modifier = Modifier
                                                 .padding(top = 1.dp)
-                                                .size(5.dp)
+                                                .size(4.dp)
                                                 .background(Color(cellEvents.first().colorHex), CircleShape)
                                         )
                                     } else {
-                                        Spacer(Modifier.height(6.dp))
+                                        Spacer(Modifier.height(5.dp))
                                     }
                                 }
                             }
@@ -174,7 +206,7 @@ fun CalendarScreen(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -190,35 +222,35 @@ fun CalendarScreen(
                     DayOfWeek.SUNDAY -> "Chủ Nhật"
                 }
                 val formatted = selectedDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-                Text("$dowText, $formatted", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                Text("$dowText, $formatted", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
 
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = Color(0xFFEBECEF)
                 ) {
                     Text(
                         text = selectedLunar.fullLabel(),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFF4B5563)
                     )
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
             if (dayEvents.isEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(bottom = 90.dp),
+                        .padding(bottom = 86.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(64.dp)
+                            .size(54.dp)
                             .background(Color(0xFFE7E6FA), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
@@ -226,14 +258,15 @@ fun CalendarScreen(
                             Icons.Default.EventNote,
                             contentDescription = null,
                             tint = AccentPurple,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(26.dp)
                         )
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         text = "Chưa có sự kiện nào trong ngày này.\nBấm nút + để thêm mới.",
                         textAlign = TextAlign.Center,
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp,
                         color = TextSecondary
                     )
                 }
@@ -289,14 +322,14 @@ fun CalendarScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 20.dp, bottom = 96.dp)
-                .size(56.dp)
+                .size(54.dp)
                 .shadow(8.dp, CircleShape)
                 .background(PrimaryGradient, CircleShape)
                 .clip(CircleShape)
                 .clickable { showAddSheet = true },
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.Add, contentDescription = "Thêm sự kiện", tint = Color.White, modifier = Modifier.size(26.dp))
+            Icon(Icons.Default.Add, contentDescription = "Thêm sự kiện", tint = Color.White, modifier = Modifier.size(25.dp))
         }
 
         if (showAddSheet) {
@@ -378,7 +411,6 @@ private fun AddEventBottomSheet(
             )
             Spacer(Modifier.height(12.dp))
 
-            // Đặt giờ cụ thể
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = SoftRowBg,
@@ -396,95 +428,4 @@ private fun AddEventBottomSheet(
                                 text = String.format("Giờ đã chọn: %02d:%02d (bấm để đổi)", hour, minute),
                                 fontSize = 12.sp,
                                 color = AccentPurple,
-                                modifier = Modifier.clickable {
-                                    TimePickerDialog(context, { _, h, m -> hour = h; minute = m }, hour, minute, true).show()
-                                }
-                            )
-                        }
-                    }
-                    Switch(
-                        checked = hasTime,
-                        onCheckedChange = {
-                            hasTime = it
-                            if (it) TimePickerDialog(context, { _, h, m -> hour = h; minute = m }, hour, minute, true).show()
-                        }
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(14.dp))
-            Text("Màu đánh dấu", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
-            Spacer(Modifier.height(10.dp))
-
-            EventPalette.chunked(8).forEach { rowColors ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(bottom = 10.dp)
-                ) {
-                    rowColors.forEach { hex ->
-                        val active = hex == selectedColor
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Color(hex))
-                                .then(if (active) Modifier.border(2.dp, TextPrimary, CircleShape) else Modifier)
-                                .clickable { selectedColor = hex }
-                        ) {
-                            if (active) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Nhắc nhở
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = SoftRowBg,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Nhắc nhở", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextPrimary)
-                        Text("Gửi thông báo trước khi sự kiện diễn ra", fontSize = 12.sp, color = TextSecondary)
-                    }
-                    Switch(checked = reminder, onCheckedChange = { reminder = it })
-                }
-            }
-
-            Spacer(Modifier.height(18.dp))
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(PrimaryGradient)
-                    .clickable {
-                        if (title.isNotBlank()) {
-                            onSave(
-                                CalendarEvent(
-                                    dateIso = selectedDate.toString(),
-                                    title = title.trim(),
-                                    note = note.trim(),
-                                    hasSpecificTime = hasTime,
-                                    hour = hour,
-                                    minute = minute,
-                                    colorHex = selectedColor,
-                                    reminderEnabled = reminder
-                                )
-                            )
-                        }
-                    }
-            ) {
-                Text("Lưu", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            }
-        }
-    }
-}
+                                modifier =
