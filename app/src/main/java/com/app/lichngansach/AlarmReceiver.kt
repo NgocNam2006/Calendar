@@ -102,12 +102,14 @@ class AlarmReceiver : BroadcastReceiver() {
                         ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                         ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
 
-                    mediaPlayer = MediaPlayer().apply {
-                        setDataSource(context.applicationContext, alarmUri)
-                        setAudioAttributes(audioAttrs)
-                        isLooping = true
-                        prepare()
-                        start()
+                    if (alarmUri != null) {
+                        mediaPlayer = MediaPlayer().apply {
+                            setDataSource(context.applicationContext, alarmUri)
+                            setAudioAttributes(audioAttrs)
+                            isLooping = true
+                            prepare()
+                            start()
+                        }
                     }
                 }
             }
@@ -132,54 +134,56 @@ class AlarmReceiver : BroadcastReceiver() {
                 }
             }
 
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val channel = NotificationChannel(
-                    CHANNEL_ID,
-                    "Báo thức",
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    setSound(null, null)
+            runCatching {
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val channel = NotificationChannel(
+                        CHANNEL_ID,
+                        "Báo thức",
+                        NotificationManager.IMPORTANCE_HIGH
+                    ).apply {
+                        setSound(null, null)
+                    }
+                    manager.createNotificationChannel(channel)
                 }
-                manager.createNotificationChannel(channel)
+
+                val dismissIntent = Intent(context, AlarmReceiver::class.java).apply {
+                    action = ACTION_DISMISS
+                    putExtra("alarm_id", alarmId)
+                }
+                val dismissPending = PendingIntent.getBroadcast(
+                    context,
+                    999,
+                    dismissIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val openAppIntent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra("open_tab", 2)
+                }
+                val openAppPending = PendingIntent.getActivity(
+                    context,
+                    998,
+                    openAppIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val timeText = String.format("%02d:%02d", hour, minute)
+                val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                    .setContentTitle("Báo thức $timeText")
+                    .setContentText(label)
+                    .setPriority(NotificationCompat.PRIORITY_MAX)
+                    .setCategory(NotificationCompat.CATEGORY_ALARM)
+                    .setOngoing(true)
+                    .setContentIntent(openAppPending)
+                    .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tắt báo thức", dismissPending)
+                    .setDeleteIntent(dismissPending)
+                    .build()
+
+                manager.notify(NOTIF_ID, notification)
             }
-
-            val dismissIntent = Intent(context, AlarmReceiver::class.java).apply {
-                action = ACTION_DISMISS
-                putExtra("alarm_id", alarmId)
-            }
-            val dismissPending = PendingIntent.getBroadcast(
-                context,
-                999,
-                dismissIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            val openAppIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra("open_tab", 2)
-            }
-            val openAppPending = PendingIntent.getActivity(
-                context,
-                998,
-                openAppIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-
-            val timeText = String.format("%02d:%02d", hour, minute)
-            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle("Báo thức $timeText")
-                .setContentText(label)
-                .setPriority(NotificationCompat.PRIORITY_MAX)
-                .setCategory(NotificationCompat.CATEGORY_ALARM)
-                .setOngoing(true)
-                .setContentIntent(openAppPending)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tắt báo thức", dismissPending)
-                .setDeleteIntent(dismissPending)
-                .build()
-
-            manager.notify(NOTIF_ID, notification)
         }
 
         fun stopAlert(context: Context) {
@@ -194,13 +198,21 @@ class AlarmReceiver : BroadcastReceiver() {
             }
             activeVibrator = null
 
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.cancel(NOTIF_ID)
+            runCatching {
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                manager.cancel(NOTIF_ID)
+            }
         }
     }
 }
 
 object AlarmScheduler {
+    fun canScheduleExact(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        return alarmManager.canScheduleExactAlarms()
+    }
+
     fun nextTriggerTime(alarm: AlarmItem): LocalDateTime {
         val now = LocalDateTime.now()
         val base = now.withHour(alarm.hour).withMinute(alarm.minute).withSecond(0).withNano(0)
@@ -230,10 +242,10 @@ object AlarmScheduler {
         }
     }
 
-    fun schedule(context: Context, alarm: AlarmItem) {
+    fun schedule(context: Context, alarm: AlarmItem): Boolean {
         if (!alarm.enabled) {
             cancel(context, alarm.id)
-            return
+            return true
         }
         val triggerMillis = nextTriggerTime(alarm)
             .atZone(ZoneId.systemDefault())
@@ -264,21 +276,33 @@ object AlarmScheduler {
         )
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val info = AlarmManager.AlarmClockInfo(triggerMillis, showIntent)
-        alarmManager.setAlarmClock(info, pendingIntent)
+        if (canScheduleExact(context)) {
+            val exactResult = runCatching {
+                val info = AlarmManager.AlarmClockInfo(triggerMillis, showIntent)
+                alarmManager.setAlarmClock(info, pendingIntent)
+            }
+            if (exactResult.isSuccess) return true
+        }
+
+        runCatching {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pendingIntent)
+        }
+        return false
     }
 
     fun cancel(context: Context, alarmId: String) {
-        val intent = Intent(context, AlarmReceiver::class.java).apply {
-            action = AlarmReceiver.ACTION_TRIGGER
+        runCatching {
+            val intent = Intent(context, AlarmReceiver::class.java).apply {
+                action = AlarmReceiver.ACTION_TRIGGER
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                alarmId.hashCode(),
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            alarmManager.cancel(pendingIntent)
         }
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            alarmId.hashCode(),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        alarmManager.cancel(pendingIntent)
     }
 }
