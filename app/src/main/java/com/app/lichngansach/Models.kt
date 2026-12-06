@@ -6,7 +6,7 @@ import java.util.UUID
 @Serializable
 data class CalendarEvent(
     val id: String = UUID.randomUUID().toString(),
-    val dateIso: String, // yyyy-MM-dd
+    val dateIso: String,
     val title: String,
     val note: String = "",
     val hasSpecificTime: Boolean = false,
@@ -36,11 +36,23 @@ data class ExpenseItem(
 )
 
 @Serializable
+data class AlarmItem(
+    val id: String = UUID.randomUUID().toString(),
+    val hour: Int,
+    val minute: Int,
+    val label: String = "Báo thức",
+    val enabled: Boolean = true,
+    val repeatDays: List<Int> = emptyList(), // 1 = Thứ 2 ... 7 = Chủ Nhật
+    val vibrate: Boolean = true
+)
+
+@Serializable
 data class AppStateData(
     val events: List<CalendarEvent> = emptyList(),
     val totalFund: Long = 0L,
     val categories: List<BudgetCategory> = defaultCategories(),
-    val expenses: List<ExpenseItem> = emptyList()
+    val expenses: List<ExpenseItem> = emptyList(),
+    val alarms: List<AlarmItem> = emptyList()
 )
 
 fun defaultCategories(): List<BudgetCategory> = listOf(
