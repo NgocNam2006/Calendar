@@ -2,8 +2,11 @@ package com.app.lichngansach
 
 import android.app.TimePickerDialog
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -88,6 +91,20 @@ private fun copyAudioToInternal(context: Context, uri: Uri): String? = runCatchi
     if (destFile.exists() && destFile.length() > 0L) destFile.absolutePath else null
 }.getOrNull()
 
+private fun openExactAlarmSettings(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        runCatching {
+            val intent = Intent(
+                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                Uri.parse("package:${context.packageName}")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlarmScreen(
@@ -99,6 +116,7 @@ fun AlarmScreen(
     val context = LocalContext.current
     var editingAlarm by remember { mutableStateOf<AlarmItem?>(null) }
     var showSheet by remember { mutableStateOf(false) }
+    var hasExactPermission by remember { mutableStateOf(AlarmScheduler.canScheduleExact(context)) }
 
     val sortedAlarms = remember(alarms) {
         alarms.sortedWith(compareBy({ it.hour }, { it.minute }))
@@ -154,7 +172,37 @@ fun AlarmScreen(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            if (!hasExactPermission) {
+                Spacer(Modifier.height(12.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFFFFF3CD),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { openExactAlarmSettings(context) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Cần bật quyền Báo thức & lời nhắc để chuông reo đúng giờ.",
+                            fontSize = 12.5.sp,
+                            color = Color(0xFF7C4A03),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Cấp quyền",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AccentPurple
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
 
             if (sortedAlarms.isEmpty()) {
                 Column(
@@ -238,6 +286,7 @@ fun AlarmScreen(
                                     checked = alarm.enabled,
                                     onCheckedChange = { checked ->
                                         onToggleAlarm(alarm, checked)
+                                        hasExactPermission = AlarmScheduler.canScheduleExact(context)
                                         if (checked) {
                                             Toast.makeText(
                                                 context,
@@ -284,7 +333,17 @@ fun AlarmScreen(
                 onDismiss = { showSheet = false },
                 onSave = { saved ->
                     onSaveAlarm(saved)
-                    Toast.makeText(context, AlarmScheduler.remainingText(saved), Toast.LENGTH_SHORT).show()
+                    hasExactPermission = AlarmScheduler.canScheduleExact(context)
+                    if (!hasExactPermission) {
+                        Toast.makeText(
+                            context,
+                            "Đã lưu báo thức. Hãy bật quyền Báo thức & lời nhắc để kêu chính xác từng giây",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        openExactAlarmSettings(context)
+                    } else {
+                        Toast.makeText(context, AlarmScheduler.remainingText(saved), Toast.LENGTH_SHORT).show()
+                    }
                     showSheet = false
                 }
             )
@@ -348,7 +407,6 @@ private fun AlarmEditorBottomSheet(
             )
             Spacer(Modifier.height(14.dp))
 
-            // Khung chọn giờ
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -356,7 +414,9 @@ private fun AlarmEditorBottomSheet(
                     .clip(RoundedCornerShape(20.dp))
                     .background(SoftRowBg)
                     .clickable {
-                        TimePickerDialog(context, { _, h, m -> hour = h; minute = m }, hour, minute, true).show()
+                        runCatching {
+                            TimePickerDialog(context, { _, h, m -> hour = h; minute = m }, hour, minute, true).show()
+                        }
                     }
                     .padding(vertical = 16.dp)
             ) {
@@ -378,14 +438,15 @@ private fun AlarmEditorBottomSheet(
 
             Spacer(Modifier.height(14.dp))
 
-            // Mục chọn Nhạc chuông từ tệp trên điện thoại
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = SoftRowBg,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .clickable { audioPickerLauncher.launch(arrayOf("audio/*")) }
+                    .clickable {
+                        runCatching { audioPickerLauncher.launch(arrayOf("audio/*")) }
+                    }
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
