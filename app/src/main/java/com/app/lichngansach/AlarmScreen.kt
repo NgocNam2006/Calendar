@@ -2,12 +2,14 @@ package com.app.lichngansach
 
 import android.app.TimePickerDialog
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -40,6 +42,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,6 +60,12 @@ private val DayLabels = listOf(
     6 to "T7",
     7 to "CN"
 )
+
+private tailrec fun Context.findComponentActivity(): ComponentActivity? = when (this) {
+    is ComponentActivity -> this
+    is ContextWrapper -> baseContext.findComponentActivity()
+    else -> null
+}
 
 private fun formatRepeatSummary(days: List<Int>): String = when {
     days.isEmpty() -> "Một lần"
@@ -93,7 +103,7 @@ private fun copyAudioToInternal(context: Context, uri: Uri): String? = runCatchi
 
 private fun openExactAlarmSettings(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        runCatching {
+        val opened = runCatching {
             val intent = Intent(
                 Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
                 Uri.parse("package:${context.packageName}")
@@ -101,6 +111,18 @@ private fun openExactAlarmSettings(context: Context) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+        }.isSuccess
+
+        if (!opened) {
+            runCatching {
+                val fallback = Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(fallback)
+            }
         }
     }
 }
@@ -117,6 +139,24 @@ fun AlarmScreen(
     var editingAlarm by remember { mutableStateOf<AlarmItem?>(null) }
     var showSheet by remember { mutableStateOf(false) }
     var hasExactPermission by remember { mutableStateOf(AlarmScheduler.canScheduleExact(context)) }
+
+    // Tự động kiểm tra lại quyền khi quay về từ Cài đặt hệ thống
+    DisposableEffect(context, alarms) {
+        val activity = context.findComponentActivity()
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val granted = AlarmScheduler.canScheduleExact(context)
+                hasExactPermission = granted
+                if (granted) {
+                    alarms.filter { it.enabled }.forEach { AlarmScheduler.schedule(context, it) }
+                }
+            }
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose {
+            activity?.lifecycle?.removeObserver(observer)
+        }
+    }
 
     val sortedAlarms = remember(alarms) {
         alarms.sortedWith(compareBy({ it.hour }, { it.minute }))
