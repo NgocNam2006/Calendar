@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
@@ -56,18 +55,17 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 val context = LocalContext.current
-                val lifecycleOwner = LocalLifecycleOwner.current
                 var selectedTab by remember { mutableIntStateOf(initialTab) }
                 var appState by remember { mutableStateOf(storage.load()) }
 
-                DisposableEffect(lifecycleOwner) {
+                DisposableEffect(Unit) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
                             appState = storage.load()
                         }
                     }
-                    lifecycleOwner.lifecycle.addObserver(observer)
-                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                    this@MainActivity.lifecycle.addObserver(observer)
+                    onDispose { this@MainActivity.lifecycle.removeObserver(observer) }
                 }
 
                 fun updateState(newState: AppStateData) {
