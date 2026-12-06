@@ -2,22 +2,29 @@ package com.app.lichngansach
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -26,27 +33,60 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 private const val VCB_ACCOUNT_NUMBER = "1070305973"
 private const val VCB_ACCOUNT_NAME = "HO NGOC NAM"
 private const val VCB_PACKAGE_NAME = "com.VCB"
+private const val VIETQR_IMAGE_URL =
+    "https://img.vietqr.io/image/VCB-1070305973-qr_only.png?accountName=HO%20NGOC%20NAM"
 
 @Composable
 fun DonateScreen() {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
+    var qrBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var isLoadingQr by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        qrBitmap = withContext(Dispatchers.IO) {
+            val cacheFile = File(context.cacheDir, "vietqr_vcb_1070305973.png")
+            runCatching {
+                val conn = (URL(VIETQR_IMAGE_URL).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 10000
+                    readTimeout = 10000
+                }
+                val bytes = conn.inputStream.use { it.readBytes() }
+                cacheFile.writeBytes(bytes)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }.getOrElse {
+                if (cacheFile.exists()) {
+                    BitmapFactory.decodeFile(cacheFile.absolutePath)?.asImageBitmap()
+                } else {
+                    null
+                }
+            }
+        }
+        isLoadingQr = false
+    }
+
     PastelScreenContainer {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp)
         ) {
             Spacer(Modifier.height(12.dp))
             Text("Donate", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             Text("Ủng hộ phát triển ứng dụng", fontSize = 14.sp, color = TextSecondary)
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
 
             Card(
                 shape = RoundedCornerShape(24.dp),
@@ -54,7 +94,11 @@ fun DonateScreen() {
                 elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // Icon VCB bên trái + 3 dòng thông tin bên phải
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -64,14 +108,14 @@ fun DonateScreen() {
                             contentDescription = "Logo Vietcombank",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(66.dp)
+                                .size(64.dp)
                                 .clip(RoundedCornerShape(18.dp))
                         )
-                        Spacer(Modifier.width(16.dp))
+                        Spacer(Modifier.width(14.dp))
 
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
                                 text = "Vietcombank",
@@ -83,7 +127,11 @@ fun DonateScreen() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.clickable {
                                     clipboard.setText(AnnotatedString(VCB_ACCOUNT_NUMBER))
-                                    Toast.makeText(context, "Đã sao chép STK: $VCB_ACCOUNT_NUMBER", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(
+                                        context,
+                                        "Đã sao chép STK: $VCB_ACCOUNT_NUMBER",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                 }
                             ) {
                                 Text(
@@ -109,8 +157,64 @@ fun DonateScreen() {
                         }
                     }
 
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(16.dp))
 
+                    // Khung mã QR VietQR
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(210.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(SoftRowBg)
+                            .border(1.dp, Color(0xFFE2E5F0), RoundedCornerShape(20.dp))
+                            .padding(12.dp)
+                    ) {
+                        when {
+                            qrBitmap != null -> {
+                                Image(
+                                    bitmap = qrBitmap!!,
+                                    contentDescription = "Mã QR Vietcombank",
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(12.dp))
+                                )
+                            }
+                            isLoadingQr -> {
+                                CircularProgressIndicator(
+                                    color = AccentPurple,
+                                    strokeWidth = 2.5.dp,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                            }
+                            else -> {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(
+                                        imageVector = Icons.Default.QrCode2,
+                                        contentDescription = null,
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(40.dp)
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = "Cần mạng lần đầu để tải mã QR",
+                                        fontSize = 12.sp,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Quét mã VietQR bằng ứng dụng ngân hàng bất kỳ",
+                        fontSize = 12.sp,
+                        color = TextSecondary
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+
+                    // Nút Chuyển khoản mở thẳng app Vietcombank
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -146,6 +250,8 @@ fun DonateScreen() {
                     }
                 }
             }
+
+            Spacer(Modifier.height(100.dp))
         }
     }
 }
@@ -174,7 +280,10 @@ private fun openVietcombankApp(context: Context) {
         )
     }.onFailure {
         context.startActivity(
-            Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$VCB_PACKAGE_NAME")).apply {
+            Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://play.google.com/store/apps/details?id=$VCB_PACKAGE_NAME")
+            ).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         )
