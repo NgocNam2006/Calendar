@@ -12,7 +12,9 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -25,6 +27,7 @@ class AlarmService : Service() {
     private var mediaPlayer: MediaPlayer? = null
     private var vibrator: Vibrator? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private val handler = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -34,19 +37,39 @@ class AlarmService : Service() {
             return START_NOT_STICKY
         }
 
+        val isCalendarEvent = intent?.getBooleanExtra("is_calendar", false) ?: false
         val alarmId = intent?.getStringExtra("alarm_id").orEmpty()
-        val label = intent?.getStringExtra("label").orEmpty().ifBlank { "Báo thức" }
+        val label = intent?.getStringExtra("label").orEmpty().ifBlank {
+            if (isCalendarEvent) "Nhắc nhở sự kiện" else "Báo thức"
+        }
         val hour = intent?.getIntExtra("hour", 7) ?: 7
         val minute = intent?.getIntExtra("minute", 0) ?: 0
         val vibrate = intent?.getBooleanExtra("vibrate", true) ?: true
         val ringtonePath = intent?.getStringExtra("ringtone_path")
 
+        handler.removeCallbacksAndMessages(null)
         acquireWakeLock()
-        promoteToForeground(alarmId, label, hour, minute)
-        startRingtone(ringtonePath)
-        if (vibrate) startVibration()
+        promoteToForeground(isCalendarEvent, alarmId, label, hour, minute)
+        startRingtone(ringtonePath, loop = !isCalendarEvent)
+        if (vibrate) startVibration(loop = !isCalendarEvent)
 
-        return START_STICKY
+        if (isCalendarEvent) {
+            // Giữ dịch vụ sống 4 giây để phát chuông thông báo và hiển thị banner nổi, sau đó hạ xuống thông báo thường
+            handler.postDelayed({
+                stopRingtone()
+                runCatching { vibrator?.cancel() }
+                runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    stopForeground(STOP_FOREGROUND_DETACH)
+                } else {
+                    @Suppress("DEPRECATION")
+                    stopForeground(false)
+                }
+                stopSelf()
+            }, 4000L)
+        }
+
+        return if (isCalendarEvent) START_NOT_STICKY else START_STICKY
     }
 
     private fun acquireWakeLock() {
@@ -62,12 +85,21 @@ class AlarmService : Service() {
         }
     }
 
-    private fun promoteToForeground(alarmId: String, label: String, hour: Int, minute: Int) {
+    private fun promoteToForeground(
+        isCalendarEvent: Boolean,
+        alarmId: String,
+        label: String,
+        hour: Int,
+        minute: Int
+    ) {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channelId = if (isCalendarEvent) CALENDAR_CHANNEL_ID else CHANNEL_ID
+        val channelName = if (isCalendarEvent) "Nhắc nhở sự kiện Lịch" else "Chuông báo thức"
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Chuông báo thức",
+                channelId,
+                channelName,
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 setSound(null, null)
@@ -89,43 +121,51 @@ class AlarmService : Service() {
         )
 
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("open_tab", 2)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra("open_tab", if (isCalendarEvent) 0 else 2)
         }
         val openAppPending = PendingIntent.getActivity(
             this,
-            998,
+            if (isCalendarEvent) 997 else 998,
             openAppIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val timeText = String.format("%02d:%02d", hour, minute)
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("Báo thức $timeText")
+        val titleText = if (isCalendarEvent) "📅 Sự kiện lúc $timeText" else "⏰ Báo thức $timeText"
+        val notifId = if (isCalendarEvent) ((alarmId.hashCode() and 0x7FFFFFFF) % 50000) + 10000 else NOTIF_ID
+
+        val builder = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(if (isCalendarEvent) android.R.drawable.ic_popup_reminder else android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(titleText)
             .setContentText(label)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(label))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOngoing(true)
-            .setAutoCancel(false)
+            .setOngoing(!isCalendarEvent)
+            .setAutoCancel(isCalendarEvent)
             .setContentIntent(openAppPending)
             .setFullScreenIntent(openAppPending, true)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tắt báo thức", stopPending)
-            .build()
+
+        if (!isCalendarEvent) {
+            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tắt báo thức", stopPending)
+        }
+
+        val notification = builder.build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
-                NOTIF_ID,
+                notifId,
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
             )
         } else {
-            startForeground(NOTIF_ID, notification)
+            startForeground(notifId, notification)
         }
     }
 
-    private fun startRingtone(ringtonePath: String?) {
+    private fun startRingtone(ringtonePath: String?, loop: Boolean) {
         stopRingtone()
         runCatching {
             val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -149,7 +189,7 @@ class AlarmService : Service() {
                     mediaPlayer = MediaPlayer().apply {
                         setDataSource(file.absolutePath)
                         setAudioAttributes(audioAttrs)
-                        isLooping = true
+                        isLooping = loop
                         prepare()
                         start()
                     }
@@ -161,14 +201,18 @@ class AlarmService : Service() {
         if (!started) {
             runCatching {
                 mediaPlayer?.release()
-                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                val uri = if (loop) {
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                } else {
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                }
                 if (uri != null) {
                     mediaPlayer = MediaPlayer().apply {
                         setDataSource(applicationContext, uri)
                         setAudioAttributes(audioAttrs)
-                        isLooping = true
+                        isLooping = loop
                         prepare()
                         start()
                     }
@@ -177,7 +221,7 @@ class AlarmService : Service() {
         }
     }
 
-    private fun startVibration() {
+    private fun startVibration(loop: Boolean) {
         runCatching {
             val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
@@ -187,12 +231,13 @@ class AlarmService : Service() {
                 getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
             }
             vibrator = vib
-            val pattern = longArrayOf(0, 600, 400, 600, 400)
+            val pattern = if (loop) longArrayOf(0, 600, 400, 600, 400) else longArrayOf(0, 500, 250, 500)
+            val repeatIndex = if (loop) 0 else -1
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vib.vibrate(VibrationEffect.createWaveform(pattern, 0))
+                vib.vibrate(VibrationEffect.createWaveform(pattern, repeatIndex))
             } else {
                 @Suppress("DEPRECATION")
-                vib.vibrate(pattern, 0)
+                vib.vibrate(pattern, repeatIndex)
             }
         }
     }
@@ -206,6 +251,7 @@ class AlarmService : Service() {
     }
 
     private fun stopAlarmAndSelf() {
+        handler.removeCallbacksAndMessages(null)
         stopRingtone()
         runCatching { vibrator?.cancel() }
         vibrator = null
@@ -223,6 +269,7 @@ class AlarmService : Service() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
         stopRingtone()
         runCatching { vibrator?.cancel() }
         runCatching {
@@ -235,6 +282,7 @@ class AlarmService : Service() {
         const val ACTION_START = "com.app.lichngansach.ALARM_SERVICE_START"
         const val ACTION_STOP = "com.app.lichngansach.ALARM_SERVICE_STOP"
         private const val CHANNEL_ID = "alarm_foreground_channel"
+        private const val CALENDAR_CHANNEL_ID = "calendar_foreground_channel"
         private const val NOTIF_ID = 9001
     }
 }
