@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
@@ -29,8 +30,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
@@ -46,12 +51,24 @@ class MainActivity : ComponentActivity() {
         }
 
         val storage = AppStorage(this)
+        val initialTab = intent.getIntExtra("open_tab", 0).coerceIn(0, 4)
 
         setContent {
             MaterialTheme {
                 val context = LocalContext.current
-                var selectedTab by remember { mutableIntStateOf(0) }
+                val lifecycleOwner = LocalLifecycleOwner.current
+                var selectedTab by remember { mutableIntStateOf(initialTab) }
                 var appState by remember { mutableStateOf(storage.load()) }
+
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            appState = storage.load()
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
 
                 fun updateState(newState: AppStateData) {
                     appState = newState
@@ -99,22 +116,47 @@ class MainActivity : ComponentActivity() {
                                 updateState(appState.copy(expenses = appState.expenses.filterNot { it.id == expId }))
                             }
                         )
-                        2 -> DownloaderScreen()
-                        3 -> DonateScreen()
+                        2 -> AlarmScreen(
+                            alarms = appState.alarms,
+                            onSaveAlarm = { saved ->
+                                val exists = appState.alarms.any { it.id == saved.id }
+                                val updatedList = if (exists) {
+                                    appState.alarms.map { if (it.id == saved.id) saved else it }
+                                } else {
+                                    appState.alarms + saved
+                                }
+                                updateState(appState.copy(alarms = updatedList))
+                                AlarmScheduler.schedule(context, saved)
+                            },
+                            onToggleAlarm = { alarm, enabled ->
+                                val updatedAlarm = alarm.copy(enabled = enabled)
+                                updateState(appState.copy(
+                                    alarms = appState.alarms.map { if (it.id == alarm.id) updatedAlarm else it }
+                                ))
+                                AlarmScheduler.schedule(context, updatedAlarm)
+                            },
+                            onDeleteAlarm = { id ->
+                                AlarmScheduler.cancel(context, id)
+                                updateState(appState.copy(alarms = appState.alarms.filterNot { it.id == id }))
+                            }
+                        )
+                        3 -> DownloaderScreen()
+                        4 -> DonateScreen()
                     }
 
+                    // Thanh điều hướng 5 tab — Donate luôn nằm cuối cùng
                     Surface(
                         shape = RoundedCornerShape(28.dp),
                         color = CardWhite,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .padding(horizontal = 12.dp, vertical = 12.dp)
                             .shadow(10.dp, RoundedCornerShape(28.dp))
                             .fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(vertical = 8.dp),
+                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -131,16 +173,22 @@ class MainActivity : ComponentActivity() {
                                 onClick = { selectedTab = 1 }
                             )
                             NavPillItem(
-                                label = "Tải video",
-                                icon = Icons.Default.Download,
+                                label = "Báo thức",
+                                icon = Icons.Default.Alarm,
                                 selected = selectedTab == 2,
                                 onClick = { selectedTab = 2 }
                             )
                             NavPillItem(
-                                label = "Donate",
-                                icon = Icons.Default.Favorite,
+                                label = "Tải video",
+                                icon = Icons.Default.Download,
                                 selected = selectedTab == 3,
                                 onClick = { selectedTab = 3 }
+                            )
+                            NavPillItem(
+                                label = "Donate",
+                                icon = Icons.Default.Favorite,
+                                selected = selectedTab == 4,
+                                onClick = { selectedTab = 4 }
                             )
                         }
                     }
@@ -160,28 +208,30 @@ private fun NavPillItem(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(width = 44.dp, height = 34.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(width = 40.dp, height = 32.dp)
+                .clip(RoundedCornerShape(11.dp))
                 .then(if (selected) Modifier.background(PrimaryGradient) else Modifier)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
                 tint = if (selected) Color.White else TextSecondary,
-                modifier = Modifier.size(21.dp)
+                modifier = Modifier.size(20.dp)
             )
         }
         Spacer(Modifier.height(3.dp))
         Text(
             text = label,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) AccentPurple else TextSecondary
         )
