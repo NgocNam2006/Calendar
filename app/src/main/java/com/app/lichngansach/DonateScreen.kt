@@ -1,9 +1,13 @@
 package com.app.lichngansach
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -33,7 +37,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
@@ -49,27 +55,18 @@ private const val VIETQR_IMAGE_URL =
 fun DonateScreen() {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
 
     var qrBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var isLoadingQr by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         qrBitmap = withContext(Dispatchers.IO) {
-            val cacheFile = File(context.cacheDir, "vietqr_vcb_1070305973.png")
-            runCatching {
-                val conn = (URL(VIETQR_IMAGE_URL).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 10000
-                    readTimeout = 10000
-                }
-                val bytes = conn.inputStream.use { it.readBytes() }
-                cacheFile.writeBytes(bytes)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-            }.getOrElse {
-                if (cacheFile.exists()) {
-                    BitmapFactory.decodeFile(cacheFile.absolutePath)?.asImageBitmap()
-                } else {
-                    null
-                }
+            val file = ensureQrCached(context)
+            if (file != null && file.exists()) {
+                BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
+            } else {
+                null
             }
         }
         isLoadingQr = false
@@ -98,7 +95,6 @@ fun DonateScreen() {
                     modifier = Modifier.padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Icon VCB bên trái + 3 dòng thông tin bên phải
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -159,7 +155,6 @@ fun DonateScreen() {
 
                     Spacer(Modifier.height(16.dp))
 
-                    // Khung mã QR VietQR
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -207,14 +202,13 @@ fun DonateScreen() {
 
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Quét mã VietQR bằng ứng dụng ngân hàng bất kỳ",
+                        text = "Quét mã VietQR để tự động điền Ngân hàng & STK",
                         fontSize = 12.sp,
                         color = TextSecondary
                     )
 
                     Spacer(Modifier.height(16.dp))
 
-                    // Nút Chuyển khoản mở thẳng app Vietcombank
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -224,12 +218,12 @@ fun DonateScreen() {
                             .background(PrimaryGradient)
                             .clickable {
                                 clipboard.setText(AnnotatedString(VCB_ACCOUNT_NUMBER))
-                                Toast.makeText(
-                                    context,
-                                    "Đã sao chép STK $VCB_ACCOUNT_NUMBER, đang mở Vietcombank...",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                openVietcombankApp(context)
+                                scope.launch {
+                                    val qrFile = withContext(Dispatchers.IO) {
+                                        ensureQrCached(context)?.also { saveQrToGallery(context, it) }
+                                    }
+                                    transferViaVietcombank(context, qrFile)
+                                }
                             }
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -256,19 +250,83 @@ fun DonateScreen() {
     }
 }
 
-private fun openVietcombankApp(context: Context) {
-    val launchIntent = context.packageManager.getLaunchIntentForPackage(VCB_PACKAGE_NAME)
-    if (launchIntent != null) {
-        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(launchIntent)
-        return
+private fun ensureQrCached(context: Context): File? {
+    val cacheFile = File(context.cacheDir, "vietqr_vcb_1070305973.png")
+    if (cacheFile.exists() && cacheFile.length() > 0L) return cacheFile
+    return runCatching {
+        val conn = (URL(VIETQR_IMAGE_URL).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10000
+            readTimeout = 10000
+        }
+        val bytes = conn.inputStream.use { it.readBytes() }
+        cacheFile.writeBytes(bytes)
+        cacheFile
+    }.getOrNull()
+}
+
+private fun saveQrToGallery(context: Context, qrFile: File) {
+    runCatching {
+        val fileName = "VietQR_VCB_1070305973.png"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val projection = arrayOf(MediaStore.Images.Media._ID)
+            val selection = "${MediaStore.Images.Media.DISPLAY_NAME} = ?"
+            val exists = resolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                arrayOf(fileName),
+                null
+            )?.use { it.count > 0 } ?: false
+
+            if (!exists) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES)
+                }
+                resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)?.let { uri ->
+                    resolver.openOutputStream(uri)?.use { out ->
+                        qrFile.inputStream().use { input -> input.copyTo(out) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun transferViaVietcombank(context: Context, qrFile: File?) {
+    // Ưu tiên 1: Gửi trực tiếp ảnh VietQR vào màn hình Quét QR của VCB Digibank
+    if (qrFile != null && qrFile.exists()) {
+        runCatching {
+            val contentUri = FileProvider.getUriForFile(
+                context,
+                "com.app.lichngansach.fileprovider",
+                qrFile
+            )
+            val shareToVcb = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, contentUri)
+                setPackage(VCB_PACKAGE_NAME)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (shareToVcb.resolveActivity(context.packageManager) != null) {
+                context.startActivity(shareToVcb)
+                return
+            }
+        }
     }
 
-    val deepLinkIntent = Intent(Intent.ACTION_VIEW, Uri.parse("vcbdigibank://")).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    if (deepLinkIntent.resolveActivity(context.packageManager) != null) {
-        context.startActivity(deepLinkIntent)
+    // Ưu tiên 2: Mở VCB Digibank + đã lưu sẵn ảnh QR vào Thư viện & chép STK
+    val launchIntent = context.packageManager.getLaunchIntentForPackage(VCB_PACKAGE_NAME)
+    if (launchIntent != null) {
+        Toast.makeText(
+            context,
+            "Đã lưu mã QR vào Thư viện & chép STK $VCB_ACCOUNT_NUMBER. Bấm Quét QR → Chọn ảnh để tự điền",
+            Toast.LENGTH_LONG
+        ).show()
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(launchIntent)
         return
     }
 
