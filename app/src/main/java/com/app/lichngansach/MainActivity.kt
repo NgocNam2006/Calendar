@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -99,16 +100,16 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                         2 -> DownloaderScreen()
+                        3 -> DonateScreen()
                     }
 
-                    // Thanh điều hướng nổi bên dưới
                     Surface(
                         shape = RoundedCornerShape(28.dp),
                         color = CardWhite,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(horizontal = 18.dp, vertical = 12.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
                             .shadow(10.dp, RoundedCornerShape(28.dp))
                             .fillMaxWidth()
                     ) {
@@ -135,6 +136,12 @@ class MainActivity : ComponentActivity() {
                                 selected = selectedTab == 2,
                                 onClick = { selectedTab = 2 }
                             )
+                            NavPillItem(
+                                label = "Donate",
+                                icon = Icons.Default.Favorite,
+                                selected = selectedTab == 3,
+                                onClick = { selectedTab = 3 }
+                            )
                         }
                     }
                 }
@@ -155,12 +162,12 @@ private fun NavPillItem(
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(width = 48.dp, height = 34.dp)
+                .size(width = 44.dp, height = 34.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .then(if (selected) Modifier.background(PrimaryGradient) else Modifier)
         ) {
@@ -168,7 +175,7 @@ private fun NavPillItem(
                 imageVector = icon,
                 contentDescription = label,
                 tint = if (selected) Color.White else TextSecondary,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(21.dp)
             )
         }
         Spacer(Modifier.height(3.dp))
