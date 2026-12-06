@@ -1,6 +1,7 @@
 package com.app.lichngansach
 
 import android.app.TimePickerDialog
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
@@ -36,6 +39,7 @@ fun CalendarScreen(
     onAddEvent: (CalendarEvent) -> Unit,
     onDeleteEvent: (String) -> Unit
 ) {
+    val context = LocalContext.current
     var currentMonth by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var showAddSheet by remember { mutableStateOf(false) }
@@ -237,8 +241,14 @@ fun CalendarScreen(
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(item.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
-                                    if (item.hasSpecificTime) {
-                                        Text(String.format("%02d:%02d", item.hour, item.minute), fontSize = 12.sp, color = AccentPurple, fontWeight = FontWeight.SemiBold)
+                                    if (item.hasSpecificTime || item.reminderEnabled) {
+                                        val suffix = if (item.reminderEnabled) " • Có nhắc nhở" else ""
+                                        Text(
+                                            text = String.format("%02d:%02d%s", item.hour, item.minute, suffix),
+                                            fontSize = 12.sp,
+                                            color = AccentPurple,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
                                     }
                                     if (item.note.isNotBlank()) {
                                         Text(item.note, fontSize = 13.sp, color = TextSecondary)
@@ -272,7 +282,32 @@ fun CalendarScreen(
             AddEventBottomSheet(
                 selectedDate = selectedDate,
                 onDismiss = { showAddSheet = false },
-                onSave = { onAddEvent(it); showAddSheet = false }
+                onSave = { event ->
+                    onAddEvent(event)
+                    if (event.reminderEnabled) {
+                        val target = LocalDateTime.of(
+                            selectedDate.year,
+                            selectedDate.monthValue,
+                            selectedDate.dayOfMonth,
+                            event.hour,
+                            event.minute
+                        )
+                        if (target.isAfter(LocalDateTime.now())) {
+                            Toast.makeText(
+                                context,
+                                String.format("Đã hẹn thông báo lúc %02d:%02d", event.hour, event.minute),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            Toast.makeText(
+                                context,
+                                "Giờ đã chọn nằm trong quá khứ nên thông báo không kích hoạt",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                    showAddSheet = false
+                }
             )
         }
     }
@@ -286,11 +321,14 @@ private fun AddEventBottomSheet(
     onSave: (CalendarEvent) -> Unit
 ) {
     val context = LocalContext.current
+    val defaultTime = remember(selectedDate) {
+        if (selectedDate == LocalDate.now()) LocalTime.now().plusMinutes(2) else LocalTime.of(8, 0)
+    }
     var title by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var hasTime by remember { mutableStateOf(false) }
-    var hour by remember { mutableIntStateOf(8) }
-    var minute by remember { mutableIntStateOf(0) }
+    var hour by remember { mutableIntStateOf(defaultTime.hour) }
+    var minute by remember { mutableIntStateOf(defaultTime.minute) }
     var selectedColor by remember { mutableLongStateOf(EventPalette.first()) }
     var reminder by remember { mutableStateOf(false) }
 
@@ -390,9 +428,23 @@ private fun AddEventBottomSheet(
                 Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Nhắc nhở", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextPrimary)
-                        Text("Gửi thông báo trước khi sự kiện diễn ra", fontSize = 12.sp, color = TextSecondary)
+                        Text(
+                            text = if (reminder) String.format("Thông báo lúc %02d:%02d", hour, minute)
+                            else "Gửi thông báo khi sự kiện diễn ra",
+                            fontSize = 12.sp,
+                            color = if (reminder) AccentPurple else TextSecondary
+                        )
                     }
-                    Switch(checked = reminder, onCheckedChange = { reminder = it })
+                    Switch(
+                        checked = reminder,
+                        onCheckedChange = { checked ->
+                            reminder = checked
+                            if (checked && !hasTime) {
+                                hasTime = true
+                                TimePickerDialog(context, { _, h, m -> hour = h; minute = m }, hour, minute, true).show()
+                            }
+                        }
+                    )
                 }
             }
 
@@ -411,7 +463,7 @@ private fun AddEventBottomSheet(
                                     dateIso = selectedDate.toString(),
                                     title = title.trim(),
                                     note = note.trim(),
-                                    hasSpecificTime = hasTime,
+                                    hasSpecificTime = hasTime || reminder,
                                     hour = hour,
                                     minute = minute,
                                     colorHex = selectedColor,
