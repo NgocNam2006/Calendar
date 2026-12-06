@@ -15,6 +15,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
+import java.io.File
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -31,8 +32,9 @@ class AlarmReceiver : BroadcastReceiver() {
                 val hour = intent.getIntExtra("hour", 7)
                 val minute = intent.getIntExtra("minute", 0)
                 val vibrate = intent.getBooleanExtra("vibrate", true)
+                val ringtonePath = intent.getStringExtra("ringtone_path")
 
-                startAlert(context, alarmId, label, hour, minute, vibrate)
+                startAlert(context, alarmId, label, hour, minute, vibrate, ringtonePath)
 
                 val storage = AppStorage(context)
                 val state = storage.load()
@@ -66,26 +68,47 @@ class AlarmReceiver : BroadcastReceiver() {
             label: String,
             hour: Int,
             minute: Int,
-            vibrate: Boolean
+            vibrate: Boolean,
+            ringtonePath: String? = null
         ) {
             stopAlert(context)
 
-            runCatching {
-                val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+            val audioAttrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
 
-                mediaPlayer = MediaPlayer().apply {
-                    setDataSource(context.applicationContext, alarmUri)
-                    setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ALARM)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    )
-                    isLooping = true
-                    prepare()
-                    start()
+            var playedCustom = false
+            if (!ringtonePath.isNullOrBlank()) {
+                val file = File(ringtonePath)
+                if (file.exists()) {
+                    runCatching {
+                        mediaPlayer = MediaPlayer().apply {
+                            setDataSource(file.absolutePath)
+                            setAudioAttributes(audioAttrs)
+                            isLooping = true
+                            prepare()
+                            start()
+                        }
+                        playedCustom = true
+                    }
+                }
+            }
+
+            if (!playedCustom) {
+                runCatching {
+                    mediaPlayer?.release()
+                    val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+
+                    mediaPlayer = MediaPlayer().apply {
+                        setDataSource(context.applicationContext, alarmUri)
+                        setAudioAttributes(audioAttrs)
+                        isLooping = true
+                        prepare()
+                        start()
+                    }
                 }
             }
 
@@ -224,6 +247,7 @@ object AlarmScheduler {
             putExtra("hour", alarm.hour)
             putExtra("minute", alarm.minute)
             putExtra("vibrate", alarm.vibrate)
+            putExtra("ringtone_path", alarm.ringtonePath)
         }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
