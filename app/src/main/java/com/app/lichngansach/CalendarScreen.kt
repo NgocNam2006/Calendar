@@ -59,8 +59,35 @@ fun CalendarScreen(
                 .padding(horizontal = 18.dp)
         ) {
             Spacer(Modifier.height(6.dp))
-            Text("Lịch", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            Text("Sự kiện & lịch âm của bạn", fontSize = 13.sp, color = TextSecondary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("Lịch", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    Text("Sự kiện & lịch âm của bạn", fontSize = 13.sp, color = TextSecondary)
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFFECEBFA),
+                    modifier = Modifier.clickable { ReminderReceiver.testNow(context) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.NotificationsActive,
+                            contentDescription = "Thử thông báo",
+                            tint = AccentPurple,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Thử thông báo", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AccentPurple)
+                    }
+                }
+            }
             Spacer(Modifier.height(10.dp))
 
             Card(
