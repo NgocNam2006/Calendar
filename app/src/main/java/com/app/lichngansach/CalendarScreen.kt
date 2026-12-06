@@ -405,4 +405,24 @@ private fun AddEventBottomSheet(
                     .clip(RoundedCornerShape(18.dp))
                     .background(PrimaryGradient)
                     .clickable {
- 
+                        if (title.isNotBlank()) {
+                            onSave(
+                                CalendarEvent(
+                                    dateIso = selectedDate.toString(),
+                                    title = title.trim(),
+                                    note = note.trim(),
+                                    hasSpecificTime = hasTime,
+                                    hour = hour,
+                                    minute = minute,
+                                    colorHex = selectedColor,
+                                    reminderEnabled = reminder
+                                )
+                            )
+                        }
+                    }
+            ) {
+                Text("Lưu", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
+        }
+    }
+}
