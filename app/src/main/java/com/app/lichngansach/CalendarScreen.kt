@@ -59,7 +59,6 @@ fun CalendarScreen(
             Text("Sự kiện & lịch âm của bạn", fontSize = 13.sp, color = TextSecondary)
             Spacer(Modifier.height(10.dp))
 
-            // Thẻ Lịch tháng thu gọn tỷ lệ
             Card(
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = CardWhite),
@@ -68,25 +67,16 @@ fun CalendarScreen(
             ) {
                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
+                            modifier = Modifier.size(32.dp).clip(CircleShape)
                                 .clickable { currentMonth = currentMonth.minusMonths(1) }
                         ) {
-                            Icon(
-                                Icons.Default.ChevronLeft,
-                                contentDescription = "Tháng trước",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Icon(Icons.Default.ChevronLeft, contentDescription = "Tháng trước", tint = TextPrimary, modifier = Modifier.size(20.dp))
                         }
                         Text(
                             text = "tháng ${currentMonth.monthValue} năm ${currentMonth.year}",
@@ -96,17 +86,10 @@ fun CalendarScreen(
                         )
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
+                            modifier = Modifier.size(32.dp).clip(CircleShape)
                                 .clickable { currentMonth = currentMonth.plusMonths(1) }
                         ) {
-                            Icon(
-                                Icons.Default.ChevronRight,
-                                contentDescription = "Tháng sau",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Icon(Icons.Default.ChevronRight, contentDescription = "Tháng sau", tint = TextPrimary, modifier = Modifier.size(20.dp))
                         }
                     }
 
@@ -129,22 +112,15 @@ fun CalendarScreen(
                     val firstOfMonth = currentMonth.atDay(1)
                     val startOffset = firstOfMonth.dayOfWeek.value % 7
                     val gridStart = firstOfMonth.minusDays(startOffset.toLong())
-                    val totalCells = startOffset + currentMonth.lengthOfMonth()
-                    val weekCount = (totalCells + 6) / 7
+                    val weekCount = (startOffset + currentMonth.lengthOfMonth() + 6) / 7
 
                     for (week in 0 until weekCount) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 1.5.dp)
-                        ) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 1.5.dp)) {
                             for (dow in 0 until 7) {
                                 val cellDate = gridStart.plusDays((week * 7 + dow).toLong())
                                 val inMonth = cellDate.month == currentMonth.month
                                 val isSelected = cellDate == selectedDate
-                                val lunar = LunarCalendar.convertSolar2Lunar(
-                                    cellDate.dayOfMonth, cellDate.monthValue, cellDate.year
-                                )
+                                val lunar = LunarCalendar.convertSolar2Lunar(cellDate.dayOfMonth, cellDate.monthValue, cellDate.year)
                                 val cellEvents = events.filter { it.dateIso == cellDate.toString() }
 
                                 Column(
@@ -161,18 +137,11 @@ fun CalendarScreen(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
                                             .size(28.dp)
-                                            .background(
-                                                color = if (isSelected) AccentPurple else Color.Transparent,
-                                                shape = CircleShape
-                                            )
+                                            .background(if (isSelected) AccentPurple else Color.Transparent, CircleShape)
                                     ) {
                                         Text(
                                             text = "${cellDate.dayOfMonth}",
-                                            style = TextStyle(
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                lineHeight = 14.sp
-                                            ),
+                                            style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, lineHeight = 14.sp),
                                             color = when {
                                                 isSelected -> Color.White
                                                 !inMonth -> Color(0xFFB8BCCB)
@@ -183,17 +152,12 @@ fun CalendarScreen(
                                     }
                                     Text(
                                         text = lunar.shortLabel(),
-                                        style = TextStyle(
-                                            fontSize = 9.5.sp,
-                                            lineHeight = 11.sp
-                                        ),
+                                        style = TextStyle(fontSize = 9.5.sp, lineHeight = 11.sp),
                                         color = if (!inMonth) Color(0xFFC5C9D6) else TextSecondary
                                     )
                                     if (cellEvents.isNotEmpty()) {
                                         Box(
-                                            modifier = Modifier
-                                                .padding(top = 1.dp)
-                                                .size(4.dp)
+                                            modifier = Modifier.padding(top = 1.dp).size(4.dp)
                                                 .background(Color(cellEvents.first().colorHex), CircleShape)
                                         )
                                     } else {
@@ -223,11 +187,7 @@ fun CalendarScreen(
                 }
                 val formatted = selectedDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
                 Text("$dowText, $formatted", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFFEBECEF)
-                ) {
+                Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFFEBECEF)) {
                     Text(
                         text = selectedLunar.fullLabel(),
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -241,25 +201,15 @@ fun CalendarScreen(
             Spacer(Modifier.height(10.dp))
             if (dayEvents.isEmpty()) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(bottom = 86.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(bottom = 86.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(54.dp)
-                            .background(Color(0xFFE7E6FA), CircleShape),
+                        modifier = Modifier.size(54.dp).background(Color(0xFFE7E6FA), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            Icons.Default.EventNote,
-                            contentDescription = null,
-                            tint = AccentPurple,
-                            modifier = Modifier.size(26.dp)
-                        )
+                        Icon(Icons.Default.EventNote, contentDescription = null, tint = AccentPurple, modifier = Modifier.size(26.dp))
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
@@ -282,26 +232,13 @@ fun CalendarScreen(
                             colors = CardDefaults.cardColors(containerColor = CardWhite),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(6.dp)
-                                        .height(40.dp)
-                                        .background(Color(item.colorHex), RoundedCornerShape(4.dp))
-                                )
+                            Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.width(6.dp).height(40.dp).background(Color(item.colorHex), RoundedCornerShape(4.dp)))
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(item.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
                                     if (item.hasSpecificTime) {
-                                        Text(
-                                            text = String.format("%02d:%02d", item.hour, item.minute),
-                                            fontSize = 12.sp,
-                                            color = AccentPurple,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+                                        Text(String.format("%02d:%02d", item.hour, item.minute), fontSize = 12.sp, color = AccentPurple, fontWeight = FontWeight.SemiBold)
                                     }
                                     if (item.note.isNotBlank()) {
                                         Text(item.note, fontSize = 13.sp, color = TextSecondary)
@@ -317,7 +254,6 @@ fun CalendarScreen(
             }
         }
 
-        // Nút FAB +
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -336,10 +272,7 @@ fun CalendarScreen(
             AddEventBottomSheet(
                 selectedDate = selectedDate,
                 onDismiss = { showAddSheet = false },
-                onSave = {
-                    onAddEvent(it)
-                    showAddSheet = false
-                }
+                onSave = { onAddEvent(it); showAddSheet = false }
             )
         }
     }
@@ -361,19 +294,23 @@ private fun AddEventBottomSheet(
     var selectedColor by remember { mutableLongStateOf(EventPalette.first()) }
     var reminder by remember { mutableStateOf(false) }
 
+    val darkColors = TextFieldDefaults.colors(
+        focusedContainerColor = DarkInputBg,
+        unfocusedContainerColor = DarkInputBg,
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent
+    )
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = CardWhite,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text("Thêm sự kiện / đánh dấu ngày", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
             TextField(
                 value = title,
@@ -381,17 +318,10 @@ private fun AddEventBottomSheet(
                 placeholder = { Text("Tiêu đề", color = Color.LightGray) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = DarkInputBg,
-                    unfocusedContainerColor = DarkInputBg,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
-                ),
+                colors = darkColors,
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             TextField(
                 value = note,
@@ -399,23 +329,12 @@ private fun AddEventBottomSheet(
                 placeholder = { Text("Ghi chú (không bắt buộc)", color = Color.LightGray) },
                 minLines = 2,
                 shape = RoundedCornerShape(16.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = DarkInputBg,
-                    unfocusedContainerColor = DarkInputBg,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
-                ),
+                colors = darkColors,
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = SoftRowBg,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Surface(shape = RoundedCornerShape(16.dp), color = SoftRowBg, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -428,4 +347,62 @@ private fun AddEventBottomSheet(
                                 text = String.format("Giờ đã chọn: %02d:%02d (bấm để đổi)", hour, minute),
                                 fontSize = 12.sp,
                                 color = AccentPurple,
-                                modifier =
+                                modifier = Modifier.clickable {
+                                    TimePickerDialog(context, { _, h, m -> hour = h; minute = m }, hour, minute, true).show()
+                                }
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = hasTime,
+                        onCheckedChange = {
+                            hasTime = it
+                            if (it) TimePickerDialog(context, { _, h, m -> hour = h; minute = m }, hour, minute, true).show()
+                        }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Text("Màu đánh dấu", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
+            Spacer(Modifier.height(8.dp))
+
+            EventPalette.chunked(8).forEach { rowColors ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                    rowColors.forEach { hex ->
+                        val active = hex == selectedColor
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color(hex))
+                                .then(if (active) Modifier.border(2.dp, TextPrimary, CircleShape) else Modifier)
+                                .clickable { selectedColor = hex }
+                        ) {
+                            if (active) Icon(Icons.Default.Check, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+
+            Surface(shape = RoundedCornerShape(16.dp), color = SoftRowBg, modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Nhắc nhở", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextPrimary)
+                        Text("Gửi thông báo trước khi sự kiện diễn ra", fontSize = 12.sp, color = TextSecondary)
+                    }
+                    Switch(checked = reminder, onCheckedChange = { reminder = it })
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(PrimaryGradient)
+                    .clickable {
+ 
